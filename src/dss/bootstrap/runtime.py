@@ -93,7 +93,7 @@ async def verify_scheme_rows(pool: asyncpg.Pool) -> None:
                 row["caste_categories"], row["income_segments"],
             )
     except Exception as exc:
-        logger.warning("Scheme verification logging failed: %s", exc)
+        logger.warning("Scheme verification logging failed: %s", type(exc).__name__)
 
 
 @asynccontextmanager
@@ -104,7 +104,7 @@ async def api_runtime(settings: Settings) -> AsyncIterator[APIRuntime]:
         try:
             pool = await open_pool(settings)
         except Exception as exc:
-            logger.error("Failed to initialize database: %s", exc)
+            logger.error("Failed to initialize database: %s", type(exc).__name__)
         else:
             cleanup.push_async_callback(pool.close)
             await verify_scheme_rows(pool)

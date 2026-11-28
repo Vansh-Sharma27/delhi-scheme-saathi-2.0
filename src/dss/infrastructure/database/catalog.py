@@ -23,7 +23,7 @@ def _load_catalog() -> dict[str, dict[str, Any]]:
         logger.warning("Canonical scheme catalog not found at %s", _CATALOG_PATH)
         return {}
     except json.JSONDecodeError as exc:
-        logger.warning("Failed to parse canonical scheme catalog: %s", exc)
+        logger.warning("Failed to parse canonical scheme catalog: %s", type(exc).__name__)
         return {}
 
     catalog: dict[str, dict[str, Any]] = {}

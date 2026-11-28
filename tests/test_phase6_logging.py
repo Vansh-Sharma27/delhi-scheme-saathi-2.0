@@ -99,7 +99,9 @@ async def test_custom_app_settings_redact_constructor_logs_across_runtimes(monke
         rendered = output.getvalue()
         assert first.telegram_bot_token not in rendered
         assert second.telegram_bot_token not in rendered
-        assert rendered.count("***REDACTED***") == 5
+        # Three message redactions; the two exception payloads are omitted entirely.
+        assert rendered.count("***REDACTED***") == 3
+        assert rendered.count("\nValueError\n") == 2
         assert len([f for f in handler.filters if isinstance(f, RedactingFilter)]) == 1
     finally:
         root.setLevel(previous_level)

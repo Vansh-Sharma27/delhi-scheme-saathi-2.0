@@ -73,15 +73,7 @@ class MatchingUseCase:
         lang: str,
     ) -> MatchingResult:
         """Retrieve candidates, judge relevance, and prepare the response."""
-        logger.info(
-            "Running scheme matching for user=%s state=%s profile.life_event=%s age=%s category=%s income=%s",
-            session.user_id,
-            session.state.value,
-            profile.life_event,
-            profile.age,
-            profile.category,
-            profile.annual_income,
-        )
+        logger.info("Running scheme matching: state=%s", session.state.value)
         low_context_turn = self.is_low_context(session, user_message)
         matching_query_text = (
             self.build_focus(profile, user_message) if low_context_turn else user_message
@@ -141,14 +133,11 @@ class MatchingUseCase:
                 )
             except Exception as exc:  # noqa: BLE001
                 logger.warning(
-                    "Scheme relevance judging failed for user=%s: %s",
-                    session.user_id,
-                    exc,
+                    "Scheme relevance judging failed: %s", type(exc).__name__,
                 )
         else:
             logger.info(
-                "Skipping AI relevance judge for user=%s top_score=%.3f",
-                session.user_id,
+                "Skipping AI relevance judge: top_score=%.3f",
                 schemes[0].deterministic_score,
             )
 
@@ -160,8 +149,7 @@ class MatchingUseCase:
         )
         if low_context_turn and relevance["should_clarify"]:
             logger.info(
-                "Ignoring low-context relevance clarification for user=%s currently_asking=%s",
-                session.user_id,
+                "Ignoring low-context relevance clarification: currently_asking=%s",
                 session.currently_asking,
             )
             relevance["should_clarify"] = False

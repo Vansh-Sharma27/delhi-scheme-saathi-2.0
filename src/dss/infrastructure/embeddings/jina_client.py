@@ -109,10 +109,10 @@ class JinaEmbeddingClient:
             return embedding
 
         except httpx.HTTPStatusError as e:
-            logger.error("Jina API error: %s - %s", e.response.status_code, e.response.text)
+            logger.error("Jina API error: status=%s", e.response.status_code)
             raise
         except Exception as e:
-            logger.error("Jina embedding request failed: %s", e)
+            logger.error("Jina embedding request failed: %s", type(e).__name__)
             raise
 
     async def get_embeddings_batch(
@@ -171,7 +171,7 @@ class JinaEmbeddingClient:
             logger.error("Jina API batch error: %s", e.response.status_code)
             raise
         except Exception as e:
-            logger.error("Jina batch embedding failed: %s", e)
+            logger.error("Jina batch embedding failed: %s", type(e).__name__)
             raise
 
     async def close(self) -> None:

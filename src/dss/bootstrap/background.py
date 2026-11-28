@@ -40,8 +40,8 @@ class LocalMemoryWorker:
                     await queue.ack(item)
             except asyncio.CancelledError:
                 raise
-            except Exception:
-                logger.error("Unhandled error in background worker loop", exc_info=True)
+            except Exception as exc:
+                logger.error("Unhandled error in background worker loop: %s", type(exc).__name__)
                 await asyncio.sleep(1)
 
     async def start(self) -> None:

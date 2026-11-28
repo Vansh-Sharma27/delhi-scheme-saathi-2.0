@@ -64,7 +64,7 @@ class TelegramHandler:
         else:
             text = update.text
         if not text:
-            logger.warning("No text in update for chat_id=%s", chat_id)
+            logger.warning("No text in Telegram update")
             return {"status": "ignored", "reason": "no_text"}
         request = ChatRequest(
             user_id=user_id, message=text,
@@ -78,7 +78,7 @@ class TelegramHandler:
         try:
             response = await self.conversation(request)
         except Exception as exc:
-            logger.error("Conversation error for chat_id=%s: %s", chat_id, exc, exc_info=True)
+            logger.error("Conversation error: %s", type(exc).__name__)
             await telegram.send_text(chat_id,
                 "माफ़ कीजिए, कुछ तकनीकी समस्या है। कृपया थोड़ी देर बाद प्रयास करें।\n\n"
                 "Sorry, there was a technical issue. Please try again later.")
@@ -86,7 +86,7 @@ class TelegramHandler:
         try:
             await self.send_response(chat_id, response, is_voice_input)
         except Exception as exc:
-            logger.error("Failed to send Telegram message: %s", exc, exc_info=True)
+            logger.error("Failed to send Telegram message: %s", type(exc).__name__)
             with suppress(Exception):
                 await telegram.send_text(chat_id, _clean_for_telegram(response.text)[:4000])
         return {"status": "ok"}
@@ -105,7 +105,7 @@ class TelegramHandler:
                 logger.warning("No file_id in voice message")
                 await telegram.send_text(chat_id, "Voice message could not be processed.")
                 return None
-            logger.info("Downloading voice file: %s", file_id)
+            logger.info("Downloading voice file")
             audio_bytes = await telegram.download_voice(file_id)
             if not audio_bytes:
                 logger.warning("Failed to download voice file")
@@ -121,7 +121,7 @@ class TelegramHandler:
                     "🔊 आवाज़ स्पष्ट नहीं थी। कृपया दोबारा बोलें या टाइप करें।\n"
                     "🔊 Audio wasn't clear. Please speak again or type your message.")
                 return None
-            logger.info("STT result: '%s' (confidence: %s)", result.text, result.confidence)
+            logger.info("STT completed: confidence=%s", result.confidence)
             transcript_language = result.language
             if transcript_language not in {"en", "hi", "hinglish"}:
                 transcript_language = _infer_transcript_language(result.text)
@@ -129,7 +129,7 @@ class TelegramHandler:
             await telegram.send_text(chat_id, _transcript_echo_text(echo_language, result.text))
             return result.text
         except Exception as exc:
-            logger.error("Voice processing error: %s", exc, exc_info=True)
+            logger.error("Voice processing error: %s", type(exc).__name__)
             await telegram.send_text(chat_id,
                 "माफ़ कीजिए, आवाज़ प्रोसेस नहीं हो सकी। कृपया टाइप करें।\n"
                 "Sorry, couldn't process voice. Please type your message.")
@@ -163,4 +163,4 @@ class TelegramHandler:
                     else:
                         await telegram.send_audio(chat_id, tts_result.audio_bytes, filename=filename, content_type=tts_result.content_type)
             except Exception as exc:
-                logger.warning("TTS failed, skipping voice response: %s", exc)
+                logger.warning("TTS failed, skipping voice response: %s", type(exc).__name__)

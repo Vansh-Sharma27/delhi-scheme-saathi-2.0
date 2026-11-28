@@ -47,8 +47,8 @@ class MemoryJobs:
             )
         except Exception as exc:
             logger.error(
-                "Background memory refresh failed for user=%s turn=%s: %s",
-                item.user_id, item.turn_count, exc, exc_info=True,
+                "Background memory refresh failed: turn=%s error_type=%s",
+                item.turn_count, type(exc).__name__,
             )
             session = sessions.set_pending_memory_job(session, False)
         else:

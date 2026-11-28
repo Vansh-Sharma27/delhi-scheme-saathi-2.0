@@ -24,7 +24,7 @@ def build_session_store(settings: Settings, *, clock: Clock | None = None) -> Se
             logger.info("Session store: DynamoDB (%s)", settings.session_table_name)
             return store
         except Exception as exc:
-            logger.warning("DynamoDB init failed, using in-memory: %s", exc)
+            logger.warning("DynamoDB init failed, using in-memory: %s", type(exc).__name__)
             return InMemorySessionStore(clock=clock)
     logger.info("Session store: In-memory (local development)")
     return InMemorySessionStore(clock=clock)

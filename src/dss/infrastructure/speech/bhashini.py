@@ -156,7 +156,7 @@ class BhashiniClient:
             response.raise_for_status()
 
             data = response.json()
-            logger.debug("Bhashini ASR response: %s", data)
+            logger.debug("Bhashini ASR response received")
 
             # Extract transcription from response
             if "pipelineResponse" in data:
@@ -179,7 +179,7 @@ class BhashiniClient:
             )
 
         except httpx.HTTPError as e:
-            logger.error("Bhashini ASR request failed: %s", e)
+            logger.error("Bhashini ASR request failed: %s", type(e).__name__)
             return STTResult(
                 text="[Voice recognition failed - please type your query]",
                 confidence=0.0,
@@ -261,7 +261,7 @@ class BhashiniClient:
             return TTSResult(audio_bytes=b"", content_type="audio/wav")
 
         except httpx.HTTPError as e:
-            logger.error("Bhashini TTS request failed: %s", e)
+            logger.error("Bhashini TTS request failed: %s", type(e).__name__)
             return TTSResult(audio_bytes=b"", content_type="audio/wav")
 
     async def detect_language(self, text: str) -> str:

@@ -98,8 +98,8 @@ class BedrockLLMClient:
         if self._client is not None:
             try:
                 self._client.close()
-            except Exception:
-                logger.exception("Failed to close Bedrock runtime client")
+            except Exception as exc:
+                logger.error("Failed to close Bedrock runtime client: %s", type(exc).__name__)
             finally:
                 self._client = None
 
@@ -307,13 +307,13 @@ Respond with ONLY the JSON object, no other text.
             return {"intent": "unknown", "language": "hi"}
 
         except (BotoCoreError, ClientError) as e:
-            logger.error("Bedrock API error: %s", e)
+            logger.error("Bedrock API error: %s", type(e).__name__)
             raise
         except json.JSONDecodeError as e:
-            logger.error("Failed to parse Bedrock response as JSON: %s", e)
+            logger.error("Failed to parse Bedrock response as JSON: %s", type(e).__name__)
             raise
         except Exception as e:
-            logger.error("Bedrock analysis failed: %s", e)
+            logger.error("Bedrock analysis failed: %s", type(e).__name__)
             raise
 
     async def judge_scheme_relevance(
@@ -406,13 +406,13 @@ Rules:
                 return json.loads(output_text.strip())
             return {"should_clarify": False, "candidate_scores": []}
         except (BotoCoreError, ClientError) as e:
-            logger.error("Bedrock relevance judge API error: %s", e)
+            logger.error("Bedrock relevance judge API error: %s", type(e).__name__)
             raise
         except json.JSONDecodeError as e:
-            logger.error("Failed to parse Bedrock relevance response as JSON: %s", e)
+            logger.error("Failed to parse Bedrock relevance response as JSON: %s", type(e).__name__)
             raise
         except Exception as e:
-            logger.error("Bedrock relevance judging failed: %s", e)
+            logger.error("Bedrock relevance judging failed: %s", type(e).__name__)
             raise
 
     async def generate_response(
@@ -478,7 +478,7 @@ Generate response:
             return "मुझे समझने में कठिनाई हो रही है। कृपया दोबारा बताएं।"
 
         except Exception as e:
-            logger.error("Bedrock response generation failed: %s", e)
+            logger.error("Bedrock response generation failed: %s", type(e).__name__)
             raise
 
     async def summarize_conversation(
@@ -542,5 +542,5 @@ Provide a 2-3 sentence summary in English:
             return summary
 
         except Exception as e:
-            logger.error("Bedrock summarization failed: %s", e)
+            logger.error("Bedrock summarization failed: %s", type(e).__name__)
             raise

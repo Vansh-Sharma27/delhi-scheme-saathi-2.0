@@ -94,7 +94,7 @@ class FallbackLLMClient:
                     latency_ms=(perf_counter() - started) * 1000,
                 )
             except Exception as exc:
-                logger.warning("Bedrock %s failed, trying Grok: %s", task_name, exc)
+                logger.warning("Bedrock %s failed, trying Grok: %s", task_name, type(exc).__name__)
 
         if self._use_grok:
             try:
@@ -106,7 +106,7 @@ class FallbackLLMClient:
                     latency_ms=(perf_counter() - started) * 1000,
                 )
             except Exception as exc:
-                logger.error("Grok %s also failed: %s", task_name, exc)
+                logger.error("Grok %s also failed: %s", task_name, type(exc).__name__)
 
         error = "LLM service unavailable"
         logger.error("All LLM providers failed for %s", task_name)

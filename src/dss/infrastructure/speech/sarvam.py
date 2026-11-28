@@ -153,7 +153,7 @@ class SarvamClient:
             response.raise_for_status()
 
             result = response.json()
-            logger.debug("Sarvam STT response: %s", result)
+            logger.debug("Sarvam STT response received")
 
             transcript = result.get("transcript", "")
             confidence = result.get("transcript_confidence")
@@ -179,7 +179,7 @@ class SarvamClient:
             )
 
         except httpx.HTTPError as e:
-            logger.error("Sarvam STT request failed: %s", e)
+            logger.error("Sarvam STT request failed: %s", type(e).__name__)
             return STTResult(
                 text="[Voice recognition failed - please type your query]",
                 confidence=0.0,
@@ -256,7 +256,7 @@ class SarvamClient:
             return TTSResult(audio_bytes=b"", content_type="audio/wav")
 
         except httpx.HTTPError as e:
-            logger.error("Sarvam TTS request failed: %s", e)
+            logger.error("Sarvam TTS request failed: %s", type(e).__name__)
             return TTSResult(audio_bytes=b"", content_type="audio/wav")
 
     async def detect_language(self, text: str) -> str:

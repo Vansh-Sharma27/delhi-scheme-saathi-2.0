@@ -26,7 +26,7 @@ async def process_event(
             item = deserialize_work_item(payload)
             await process(item)
         except Exception as exc:
-            logger.error("Memory worker failed for message_id=%s: %s", message_id, exc, exc_info=True)
+            logger.error("Memory worker record failed: %s", type(exc).__name__)
             if message_id:
                 batch_failures.append({"itemIdentifier": message_id})
     return {"batchItemFailures": batch_failures}

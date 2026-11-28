@@ -93,8 +93,7 @@ class TurnPersistence:
         # The job never made it onto the queue, so clear the marker; leaving it
         # set would block every future refresh for this user.
         logger.warning(
-            "Memory refresh queue unavailable for user=%s turn=%s",
-            session.user_id,
+            "Memory refresh queue unavailable: turn=%s",
             session.completed_turn_count,
         )
         session = session_manager.set_pending_memory_job(session, False)

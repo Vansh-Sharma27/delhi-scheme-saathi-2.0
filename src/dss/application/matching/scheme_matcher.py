@@ -35,10 +35,7 @@ class SchemeMatcher:
     async def match_schemes(
         self, *, profile: UserProfile, query_text: str | None = None, limit: int = 5,
     ) -> list[SchemeMatch]:
-        logger.info(
-            "Starting deterministic scheme matching for life_event=%s age=%s category=%s income=%s",
-            profile.life_event, profile.age, profile.category, profile.annual_income,
-        )
+        logger.info("Starting deterministic scheme matching")
         query_embedding = None
         if query_text:
             try:
@@ -53,7 +50,7 @@ class SchemeMatcher:
                 else:
                     logger.warning("Skipping vector ranking: embedding unavailable from all providers")
             except Exception as exc:
-                logger.warning("Failed to get query embedding: %s", exc)
+                logger.warning("Failed to get query embedding: %s", type(exc).__name__)
         fetch_limit = max(limit * 3, 10)
         candidates = await self.schemes.retrieve_candidates(
             life_event=profile.life_event, profile=profile,
@@ -71,9 +68,7 @@ class SchemeMatcher:
             for match in matches:
                 if not self.is_topic_consistent(match.scheme, profile.life_event):
                     logger.info(
-                        "Filtered out scheme %s for topic mismatch: requested=%s canonical_life_events=%s runtime_life_events=%s",
-                        match.scheme.id, profile.life_event,
-                        self.canonical_events(match.scheme.id), match.scheme.life_events,
+                        "Filtered out scheme %s for topic mismatch", match.scheme.id,
                     )
                     continue
                 failing_fields = [
@@ -87,10 +82,7 @@ class SchemeMatcher:
                     continue
                 filtered.append(match)
             matches = rank_schemes(filtered)[:limit]
-        logger.info(
-            "Deterministic scheme matches complete: life_event=%s matched_ids=%s",
-            profile.life_event, [match.scheme.id for match in matches],
-        )
+        logger.info("Deterministic scheme matches complete: count=%s", len(matches))
         return matches
 
     async def get_schemes_for_life_event(self, life_event: str, limit: int = 5) -> list[SchemeMatch]:

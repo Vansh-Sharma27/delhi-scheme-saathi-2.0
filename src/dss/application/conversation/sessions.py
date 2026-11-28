@@ -30,7 +30,7 @@ async def get_or_create_session(
             updated_at=clock.now() if clock is not None else datetime.now(UTC),
         ).with_clock(clock)
         await store.save(session)
-        logger.info("Created new session for user %s", user_id)
+        logger.info("Created new session")
 
     return session.with_clock(clock) if clock is not None else session
 

@@ -38,7 +38,7 @@ class HTTPRoutes:
                 result["database"] = "connected"
                 result["schemes_count"] = count
             except Exception as exc:
-                logger.error("Database health check failed: %s", exc)
+                logger.error("Database health check failed: %s", type(exc).__name__)
                 result["database"] = "error"
                 result["status"] = "degraded"
         return result

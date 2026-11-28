@@ -4,7 +4,7 @@ Moved to ``src.dss.infrastructure.ai`` in Phase 3 behind the ``LLMProvider``
 port defined in Phase 2; the legacy ``src.integrations.grok_client`` module
 re-exports these names until Phase 6 removes the facade.
 
-Uses grok-4-1-fast-reasoning model for all tasks:
+Uses one configured Grok model for all tasks:
 - Intent classification
 - Life event detection
 - Entity extraction
@@ -200,7 +200,7 @@ Respond with ONLY the JSON object, no other text.
             return {"intent": "unknown", "language": "hi"}
 
         except Exception as e:
-            logger.error("LLM analysis failed: %s", e)
+            logger.error("LLM analysis failed: %s", type(e).__name__)
             # Re-raise so the fallback wrapper can route to safe defaults.
             raise
 
@@ -283,7 +283,7 @@ Rules:
                 return json.loads(content)
             return {"should_clarify": False, "candidate_scores": []}
         except Exception as e:
-            logger.error("LLM relevance judging failed: %s", e)
+            logger.error("LLM relevance judging failed: %s", type(e).__name__)
             raise
 
     async def generate_response(
@@ -337,7 +337,7 @@ Generate response:
             return content or "मुझे समझने में कठिनाई हो रही है। कृपया दोबारा बताएं।"
 
         except Exception as e:
-            logger.error("LLM response generation failed: %s", e)
+            logger.error("LLM response generation failed: %s", type(e).__name__)
             # Re-raise so the fallback wrapper can decide the final response.
             raise
 
@@ -383,6 +383,6 @@ Provide a 2-3 sentence summary in English:
             return response.choices[0].message.content or ""
 
         except Exception as e:
-            logger.error("Conversation summarization failed: %s", e)
+            logger.error("Conversation summarization failed: %s", type(e).__name__)
             # Re-raise so the fallback wrapper can decide fallback behavior.
             raise
