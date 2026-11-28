@@ -50,6 +50,7 @@ packages = ["src"]
 "src/dss/infrastructure/ai/prompts/generate_response.txt" = "src/dss/infrastructure/ai/prompts/generate_response.txt"
 "src/dss/infrastructure/ai/prompts/system_prompt.txt" = "src/dss/infrastructure/ai/prompts/system_prompt.txt"
 "data/all_schemes.json" = "data/all_schemes.json"
+"src/dss/infrastructure/database/rds-ap-south-1-bundle.pem" = "src/dss/infrastructure/database/rds-ap-south-1-bundle.pem"
 
 [tool.pytest.ini_options]
 asyncio_mode = "auto"

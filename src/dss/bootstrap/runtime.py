@@ -31,6 +31,7 @@ from src.dss.infrastructure.database.adapters import (
     PostgresSchemeRepository,
 )
 from src.dss.infrastructure.database.catalog import _load_catalog, get_canonical_life_events
+from src.dss.infrastructure.database.connection import rds_connection_kwargs
 from src.dss.infrastructure.embeddings.fallback_client import EMBEDDING_DIM, FallbackEmbeddingClient
 from src.dss.infrastructure.queues.work_queue import InMemoryAIWorkQueue
 from src.dss.infrastructure.sessions.clock import SystemClock
@@ -73,6 +74,11 @@ class APIRuntime:
 
 
 async def open_pool(settings: Settings) -> asyncpg.Pool:
+    if settings.database_secret_arn or settings.database_host:
+        return await asyncpg.create_pool(
+            **rds_connection_kwargs(settings, region=settings.aws_region),
+            min_size=2, max_size=10, command_timeout=30,
+        )
     return await asyncpg.create_pool(settings.database_url, min_size=2, max_size=10, command_timeout=30)
 
 

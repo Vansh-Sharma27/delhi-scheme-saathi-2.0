@@ -32,6 +32,9 @@ class Settings(BaseSettings):
         default="postgresql://postgres:postgres@localhost:5432/delhi_scheme_saathi",
         description="PostgreSQL connection URL (override via DATABASE_URL env var in production)"
     )
+    database_host: str = Field(default="", description="Private RDS hostname; requires database_secret_arn")
+    database_secret_arn: str = Field(default="", description="Secrets Manager ARN for private RDS credentials")
+    database_name: str = Field(default="delhi_scheme_saathi", description="Private RDS database name")
 
     # xAI (Grok) API - OpenAI-compatible
     xai_api_key: str = Field(default="", description="xAI API key")

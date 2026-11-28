@@ -71,6 +71,8 @@ def test_settings_defaults_validation_and_freezing(isolated_settings: None) -> N
     assert value.cors_origins == ["http://localhost:3000"]
     assert value.session_table_name == "dss-sessions"
     assert value.session_store_backend == "auto"
+    assert value.database_host == value.database_secret_arn == ""
+    assert value.database_name == "delhi_scheme_saathi"
     assert value.use_bedrock is False
     assert value.chat_api_key == ""
     with pytest.raises(ValidationError, match="frozen_instance"):
@@ -97,7 +99,7 @@ def test_settings_dotenv_and_environment_precedence(
 
 @pytest.mark.parametrize("name", ["Settings", "get_settings"])
 def test_settings_definition_matches_pre_migration_source(name: str) -> None:
-    """Pin original settings; explicit backend selection is the Phase 6 addition."""
+    """Pin original settings apart from the reviewed backend/RDS additions."""
     original = subprocess.check_output(
         ["git", "show", "d8148ee:src/config.py"],
         cwd=Path(__file__).resolve().parents[1],
@@ -110,11 +112,13 @@ def test_settings_definition_matches_pre_migration_source(name: str) -> None:
             if isinstance(node, ast.ClassDef | ast.FunctionDef) and node.name == name
         )
         if name == "Settings" and source == current:
+            additions = {"session_store_backend", "database_host", "database_secret_arn", "database_name"}
             added = [field for field in node.body if isinstance(field, ast.AnnAssign)
                      and isinstance(field.target, ast.Name)
-                     and field.target.id == "session_store_backend"]
-            assert len(added) == 1
-            node.body.remove(added[0])
+                     and field.target.id in additions]
+            assert len(added) == len(additions)
+            for field in added:
+                node.body.remove(field)
         return ast.dump(node)
 
     assert definition(current) == definition(original)
