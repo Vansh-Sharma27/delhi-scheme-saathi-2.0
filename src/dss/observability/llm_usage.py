@@ -20,4 +20,9 @@ class LLMUsageEvent:
 
 
 def log_llm_usage(event: LLMUsageEvent, logger: logging.Logger) -> None:
-    logger.info("llm_usage %s", json.dumps(asdict(event), ensure_ascii=False))
+    payload = asdict(event)
+    del payload["session_id"]
+    # Provider exceptions can echo prompts; only known diagnostic labels are safe.
+    if event.error not in {None, "timeout", "LLM service unavailable"}:
+        payload["error"] = "provider_error"
+    logger.info("llm_usage %s", json.dumps(payload, ensure_ascii=False))

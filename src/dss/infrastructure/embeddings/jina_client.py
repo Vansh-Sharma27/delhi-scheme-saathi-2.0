@@ -18,8 +18,6 @@ from dataclasses import dataclass
 
 import httpx
 
-from src.config import get_settings
-
 logger = logging.getLogger(__name__)
 
 JINA_API_URL = "https://api.jina.ai/v1/embeddings"
@@ -111,10 +109,10 @@ class JinaEmbeddingClient:
             return embedding
 
         except httpx.HTTPStatusError as e:
-            logger.error("Jina API error: %s - %s", e.response.status_code, e.response.text)
+            logger.error("Jina API error: status=%s", e.response.status_code)
             raise
         except Exception as e:
-            logger.error("Jina embedding request failed: %s", e)
+            logger.error("Jina embedding request failed: %s", type(e).__name__)
             raise
 
     async def get_embeddings_batch(
@@ -173,7 +171,7 @@ class JinaEmbeddingClient:
             logger.error("Jina API batch error: %s", e.response.status_code)
             raise
         except Exception as e:
-            logger.error("Jina batch embedding failed: %s", e)
+            logger.error("Jina batch embedding failed: %s", type(e).__name__)
             raise
 
     async def close(self) -> None:
@@ -181,23 +179,3 @@ class JinaEmbeddingClient:
         if self._client:
             await self._client.aclose()
             self._client = None
-
-
-# Singleton instance
-_jina_client: JinaEmbeddingClient | None = None
-
-
-def get_jina_client() -> JinaEmbeddingClient:
-    """Get or create Jina embedding client singleton."""
-    global _jina_client
-    if _jina_client is None:
-        settings = get_settings()
-        _jina_client = JinaEmbeddingClient(api_key=settings.jina_api_key)
-    return _jina_client
-
-
-def configure_jina_client(api_key: str) -> JinaEmbeddingClient:
-    """Configure and return Jina client with specific API key."""
-    global _jina_client
-    _jina_client = JinaEmbeddingClient(api_key=api_key)
-    return _jina_client

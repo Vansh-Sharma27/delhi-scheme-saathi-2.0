@@ -17,10 +17,10 @@ import logging
 
 import httpx
 
-from src.config import get_settings
 from src.dss.application.ports.embeddings import (
     EmbeddingProvider as EmbeddingProvider,
 )
+from src.dss.settings import Settings, get_settings
 
 logger = logging.getLogger(__name__)
 
@@ -39,8 +39,8 @@ class FallbackEmbeddingClient:
     - Fallback: Voyage AI voyage-multilingual-2 (reliable backup)
     """
 
-    def __init__(self) -> None:
-        settings = get_settings()
+    def __init__(self, settings: Settings | None = None) -> None:
+        settings = settings if settings is not None else get_settings()
         self._jina_key = settings.jina_api_key
         self._voyage_key = settings.voyage_api_key
         self._http_client: httpx.AsyncClient | None = None
@@ -65,14 +65,14 @@ class FallbackEmbeddingClient:
             try:
                 return await self._jina_embedding(text)
             except Exception as e:
-                logger.warning("Jina embedding failed, trying Voyage: %s", e)
+                logger.warning("Jina embedding failed, trying Voyage: %s", type(e).__name__)
 
         # Fallback to Voyage
         if self._voyage_key:
             try:
                 return await self._voyage_embedding(text)
             except Exception as e:
-                logger.error("Voyage embedding also failed: %s", e)
+                logger.error("Voyage embedding also failed: %s", type(e).__name__)
 
         # Last resort: return None so callers can skip vector ranking.
         logger.error("All embedding providers failed, returning None")
@@ -95,14 +95,14 @@ class FallbackEmbeddingClient:
             try:
                 return await self._jina_embeddings_batch(texts)
             except Exception as e:
-                logger.warning("Jina batch embedding failed, trying Voyage: %s", e)
+                logger.warning("Jina batch embedding failed, trying Voyage: %s", type(e).__name__)
 
         # Fallback to Voyage
         if self._voyage_key:
             try:
                 return await self._voyage_embeddings_batch(texts)
             except Exception as e:
-                logger.error("Voyage batch embedding also failed: %s", e)
+                logger.error("Voyage batch embedding also failed: %s", type(e).__name__)
 
         # Last resort: return empty batch for explicit failure handling by caller.
         logger.error("All embedding providers failed for batch, returning empty list")
@@ -199,15 +199,3 @@ class FallbackEmbeddingClient:
 class EmbeddingClient(FallbackEmbeddingClient):
     """Alias for FallbackEmbeddingClient (backward compatibility)."""
     pass
-
-
-# Singleton instance
-_embedding_client: FallbackEmbeddingClient | None = None
-
-
-def get_embedding_client() -> FallbackEmbeddingClient:
-    """Get or create embedding client singleton."""
-    global _embedding_client
-    if _embedding_client is None:
-        _embedding_client = FallbackEmbeddingClient()
-    return _embedding_client
