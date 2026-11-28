@@ -14,28 +14,32 @@ from src.dss.observability.logging_config import RedactingFilter, install_redact
 from src.dss.settings import Settings, get_settings
 
 
-def test_propagated_record_and_traceback_are_redacted() -> None:
-    secret = "synthetic-long-token"
+def test_propagated_record_and_traceback_are_redacted(caplog) -> None:
+    marker = "synthetic-redaction-marker"
     output = io.StringIO()
     handler = logging.StreamHandler(output)
-    install_redaction(handler, lambda: (secret,))
-    install_redaction(handler, lambda: (secret,))
+    install_redaction(handler, lambda: (marker,))
+    install_redaction(handler, lambda: (marker,))
     assert len([f for f in handler.filters if isinstance(f, RedactingFilter)]) == 1
     parent = logging.getLogger("phase6-redaction")
     child = logging.getLogger("phase6-redaction.child")
     previous = parent.level
+    previous_propagate = parent.propagate
     parent.addHandler(handler)
     parent.setLevel(logging.ERROR)
+    parent.propagate = False
     try:
         try:
-            raise ValueError(f"url/{secret}")
+            raise ValueError(f"url/{marker}")
         except ValueError:
-            child.exception("Failed %s", secret)
-        assert secret not in output.getvalue()
+            child.exception("Failed %s", marker)
+        assert marker not in output.getvalue()
         assert output.getvalue().count("***REDACTED***") == 2
+        assert not any(record.name == child.name for record in caplog.records)
     finally:
         parent.removeHandler(handler)
         parent.setLevel(previous)
+        parent.propagate = previous_propagate
 
 
 def test_secret_provider_is_lazy_cached_and_longest_first(monkeypatch) -> None:
