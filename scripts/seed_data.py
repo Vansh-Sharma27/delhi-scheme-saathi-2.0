@@ -41,10 +41,16 @@ def resolve_database_url(env_value: str | None) -> str:
 async def seed_database() -> None:
     """Load all JSON data into PostgreSQL."""
     database_url = resolve_database_url(os.getenv("DATABASE_URL"))
-
     conn = await asyncpg.connect(database_url)
-
     try:
+        await seed_catalogue(conn)
+    finally:
+        await conn.close()
+
+
+async def seed_catalogue(conn: asyncpg.Connection) -> dict[str, int]:
+    """Upsert and count the bundled catalogue on a caller-owned connection."""
+    async with conn.transaction():
         # Load schemes
         schemes_file = DATA_DIR / "all_schemes.json"
         if schemes_file.exists():
@@ -227,19 +233,12 @@ async def seed_database() -> None:
             print(f"  Loaded {len(rules)} rejection rules")
 
         # Verify
-        scheme_count = await conn.fetchval("SELECT COUNT(*) FROM schemes")
-        doc_count = await conn.fetchval("SELECT COUNT(*) FROM documents")
-        office_count = await conn.fetchval("SELECT COUNT(*) FROM offices")
-        rule_count = await conn.fetchval("SELECT COUNT(*) FROM rejection_rules")
-
-        print("\nDatabase seeded successfully!")
-        print(f"  Schemes: {scheme_count}")
-        print(f"  Documents: {doc_count}")
-        print(f"  Offices: {office_count}")
-        print(f"  Rejection Rules: {rule_count}")
-
-    finally:
-        await conn.close()
+        counts = {
+            name: int(await conn.fetchval(f"SELECT COUNT(*) FROM {name}"))
+            for name in ("schemes", "documents", "offices", "rejection_rules")
+        }
+    print("Database seeded successfully:", counts)
+    return counts
 
 
 if __name__ == "__main__":

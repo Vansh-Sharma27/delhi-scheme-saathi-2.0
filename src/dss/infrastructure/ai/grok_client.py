@@ -4,7 +4,7 @@ Moved to ``src.dss.infrastructure.ai`` in Phase 3 behind the ``LLMProvider``
 port defined in Phase 2; the legacy ``src.integrations.grok_client`` module
 re-exports these names until Phase 6 removes the facade.
 
-Uses grok-4-1-fast-reasoning model for all tasks:
+Uses one configured Grok model for all tasks:
 - Intent classification
 - Life event detection
 - Entity extraction
@@ -20,8 +20,8 @@ from typing import Any
 
 from openai import AsyncOpenAI
 
-from src.config import get_settings
-from src.utils.scheme_catalog import get_required_profile_fields_for_life_event
+from src.dss.infrastructure.database.catalog import get_required_profile_fields_for_life_event
+from src.dss.settings import Settings, get_settings
 
 logger = logging.getLogger(__name__)
 
@@ -29,13 +29,16 @@ logger = logging.getLogger(__name__)
 class GrokLLMClient:
     """Async LLM client using xAI Grok via OpenAI SDK."""
 
-    def __init__(self) -> None:
-        settings = get_settings()
+    def __init__(self, settings: Settings | None = None) -> None:
+        settings = settings if settings is not None else get_settings()
         self._client = AsyncOpenAI(
             api_key=settings.xai_api_key,
             base_url=settings.xai_base_url,
         )
         self._model = settings.xai_model
+
+    async def close(self) -> None:
+        await self._client.close()
 
     async def analyze_message(
         self,
@@ -197,7 +200,7 @@ Respond with ONLY the JSON object, no other text.
             return {"intent": "unknown", "language": "hi"}
 
         except Exception as e:
-            logger.error("LLM analysis failed: %s", e)
+            logger.error("LLM analysis failed: %s", type(e).__name__)
             # Re-raise so the fallback wrapper can route to safe defaults.
             raise
 
@@ -280,7 +283,7 @@ Rules:
                 return json.loads(content)
             return {"should_clarify": False, "candidate_scores": []}
         except Exception as e:
-            logger.error("LLM relevance judging failed: %s", e)
+            logger.error("LLM relevance judging failed: %s", type(e).__name__)
             raise
 
     async def generate_response(
@@ -334,7 +337,7 @@ Generate response:
             return content or "मुझे समझने में कठिनाई हो रही है। कृपया दोबारा बताएं।"
 
         except Exception as e:
-            logger.error("LLM response generation failed: %s", e)
+            logger.error("LLM response generation failed: %s", type(e).__name__)
             # Re-raise so the fallback wrapper can decide the final response.
             raise
 
@@ -380,18 +383,6 @@ Provide a 2-3 sentence summary in English:
             return response.choices[0].message.content or ""
 
         except Exception as e:
-            logger.error("Conversation summarization failed: %s", e)
+            logger.error("Conversation summarization failed: %s", type(e).__name__)
             # Re-raise so the fallback wrapper can decide fallback behavior.
             raise
-
-
-# Global client instance
-_grok_client: GrokLLMClient | None = None
-
-
-def get_grok_client() -> GrokLLMClient:
-    """Get or create Grok LLM client singleton."""
-    global _grok_client
-    if _grok_client is None:
-        _grok_client = GrokLLMClient()
-    return _grok_client

@@ -3,7 +3,9 @@ Transform: AWS::Serverless-2016-10-31
 Description: >
   Delhi Scheme Saathi - Telegram chatbot for government welfare scheme discovery
 
-  SAM Template for deploying the MVP to AWS Lambda + API Gateway
+  Private AWS hosting with RDS, VPC Lambda and NAT, currently configured
+  for disposable demo/trial use rather than persistent-data operation.
+  RDS has no backups and is deleted on stack deletion or replacement.
 
 Parameters:
   Stage:
@@ -14,15 +16,15 @@ Parameters:
       - prod
     Description: Deployment stage
 
-  DatabaseUrl:
-    Type: String
-    Description: PostgreSQL connection URL
-    NoEcho: true
-
   XaiApiKey:
     Type: String
     Description: xAI (Grok) API key
     NoEcho: true
+
+  XaiModel:
+    Type: String
+    Default: grok-4.20-0309-non-reasoning
+    Description: xAI fallback model ID
 
   TelegramBotToken:
     Type: String
@@ -60,6 +62,54 @@ Parameters:
     Default: "global.amazon.nova-2-lite-v1:0"
     Description: Bedrock model ID or inference profile ID/ARN
 
+  ChatApiKey:
+    Type: String
+    Description: Shared secret required by POST /api/chat
+    NoEcho: true
+    MinLength: 16
+
+  TelegramWebhookSecret:
+    Type: String
+    Description: Secret header value required by the Telegram webhook
+    NoEcho: true
+    MinLength: 16
+    MaxLength: 256
+    AllowedPattern: '[A-Za-z0-9_-]+'
+
+  VpcId:
+    Type: AWS::EC2::VPC::Id
+    Description: Existing VPC for the temporary private deployment
+
+  PublicSubnetId:
+    Type: AWS::EC2::Subnet::Id
+    Description: Existing public subnet for the NAT gateway
+
+  PrivateSubnetACidr:
+    Type: String
+    Default: 172.31.48.0/20
+
+  PrivateSubnetBCidr:
+    Type: String
+    Default: 172.31.64.0/20
+
+  PrivateSubnetAAZ:
+    Type: AWS::EC2::AvailabilityZone::Name
+
+  PrivateSubnetBAZ:
+    Type: AWS::EC2::AvailabilityZone::Name
+
+  DatabaseInstanceClass:
+    Type: String
+    Default: db.t4g.micro
+
+  DatabaseName:
+    Type: String
+    Default: delhi_scheme_saathi
+
+  DeploymentRevision:
+    Type: String
+    Default: '1'
+
 Globals:
   Function:
     Timeout: 60
@@ -72,6 +122,212 @@ Globals:
         LOG_LEVEL: INFO
 
 Resources:
+  # Temporary private network for Lambda and PostgreSQL. The NAT gateway is
+  # intentionally stack-owned so teardown removes its hourly cost source.
+  PrivateSubnetA:
+    Type: AWS::EC2::Subnet
+    Properties:
+      VpcId: !Ref VpcId
+      CidrBlock: !Ref PrivateSubnetACidr
+      AvailabilityZone: !Ref PrivateSubnetAAZ
+      Tags:
+        - Key: Application
+          Value: delhi-scheme-saathi
+        - Key: Stage
+          Value: !Ref Stage
+
+  PrivateSubnetB:
+    Type: AWS::EC2::Subnet
+    Properties:
+      VpcId: !Ref VpcId
+      CidrBlock: !Ref PrivateSubnetBCidr
+      AvailabilityZone: !Ref PrivateSubnetBAZ
+      Tags:
+        - Key: Application
+          Value: delhi-scheme-saathi
+        - Key: Stage
+          Value: !Ref Stage
+
+  NatEip:
+    Type: AWS::EC2::EIP
+    Properties:
+      Domain: vpc
+      Tags:
+        - Key: Application
+          Value: delhi-scheme-saathi
+        - Key: Stage
+          Value: !Ref Stage
+
+  NatGateway:
+    Type: AWS::EC2::NatGateway
+    Properties:
+      AllocationId: !GetAtt NatEip.AllocationId
+      SubnetId: !Ref PublicSubnetId
+      Tags:
+        - Key: Application
+          Value: delhi-scheme-saathi
+        - Key: Stage
+          Value: !Ref Stage
+
+  PrivateRouteTable:
+    Type: AWS::EC2::RouteTable
+    Properties:
+      VpcId: !Ref VpcId
+      Tags:
+        - Key: Application
+          Value: delhi-scheme-saathi
+        - Key: Stage
+          Value: !Ref Stage
+
+  PrivateRoute:
+    Type: AWS::EC2::Route
+    Properties:
+      RouteTableId: !Ref PrivateRouteTable
+      DestinationCidrBlock: 0.0.0.0/0
+      NatGatewayId: !Ref NatGateway
+
+  PrivateSubnetARouteTableAssociation:
+    Type: AWS::EC2::SubnetRouteTableAssociation
+    Properties:
+      RouteTableId: !Ref PrivateRouteTable
+      SubnetId: !Ref PrivateSubnetA
+
+  PrivateSubnetBRouteTableAssociation:
+    Type: AWS::EC2::SubnetRouteTableAssociation
+    Properties:
+      RouteTableId: !Ref PrivateRouteTable
+      SubnetId: !Ref PrivateSubnetB
+
+  LambdaSecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: Lambda outbound access for Delhi Scheme Saathi
+      VpcId: !Ref VpcId
+      SecurityGroupEgress:
+        - IpProtocol: -1
+          CidrIp: 0.0.0.0/0
+      Tags:
+        - Key: Application
+          Value: delhi-scheme-saathi
+        - Key: Stage
+          Value: !Ref Stage
+
+  DatabaseSecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: PostgreSQL access only from application Lambdas
+      VpcId: !Ref VpcId
+      SecurityGroupIngress:
+        - IpProtocol: tcp
+          FromPort: 5432
+          ToPort: 5432
+          SourceSecurityGroupId: !Ref LambdaSecurityGroup
+      SecurityGroupEgress:
+        - IpProtocol: -1
+          CidrIp: 0.0.0.0/0
+      Tags:
+        - Key: Application
+          Value: delhi-scheme-saathi
+        - Key: Stage
+          Value: !Ref Stage
+
+  DatabaseSecret:
+    Type: AWS::SecretsManager::Secret
+    DeletionPolicy: Delete
+    UpdateReplacePolicy: Delete
+    Properties:
+      Name: !Sub dss-database-${Stage}
+      Description: Temporary PostgreSQL credentials for Delhi Scheme Saathi
+      GenerateSecretString:
+        SecretStringTemplate: '{"username":"dssadmin"}'
+        GenerateStringKey: password
+        PasswordLength: 32
+        ExcludeCharacters: '"/@?:#%& '
+      Tags:
+        - Key: Application
+          Value: delhi-scheme-saathi
+        - Key: Stage
+          Value: !Ref Stage
+
+  DatabaseSubnetGroup:
+    Type: AWS::RDS::DBSubnetGroup
+    Properties:
+      DBSubnetGroupDescription: Private subnets for temporary Delhi Scheme Saathi PostgreSQL
+      SubnetIds:
+        - !Ref PrivateSubnetA
+        - !Ref PrivateSubnetB
+      Tags:
+        - Key: Application
+          Value: delhi-scheme-saathi
+        - Key: Stage
+          Value: !Ref Stage
+
+  Database:
+    Type: AWS::RDS::DBInstance
+    DeletionPolicy: Delete
+    UpdateReplacePolicy: Delete
+    Properties:
+      DBInstanceIdentifier: !Sub dss-postgres-${Stage}
+      Engine: postgres
+      EngineVersion: '16.13'
+      DBInstanceClass: !Ref DatabaseInstanceClass
+      AllocatedStorage: 20
+      MaxAllocatedStorage: 20
+      StorageType: gp3
+      StorageEncrypted: true
+      PubliclyAccessible: false
+      MultiAZ: false
+      BackupRetentionPeriod: 0
+      DeletionProtection: false
+      DeleteAutomatedBackups: true
+      DBName: !Ref DatabaseName
+      MasterUsername: !Sub '{{resolve:secretsmanager:${DatabaseSecret}:SecretString:username}}'
+      MasterUserPassword: !Sub '{{resolve:secretsmanager:${DatabaseSecret}:SecretString:password}}'
+      DBSubnetGroupName: !Ref DatabaseSubnetGroup
+      VPCSecurityGroups:
+        - !Ref DatabaseSecurityGroup
+      Tags:
+        - Key: Application
+          Value: delhi-scheme-saathi
+        - Key: Stage
+          Value: !Ref Stage
+
+  DatabaseSeederFunction:
+    Type: AWS::Serverless::Function
+    DependsOn: DatabaseSeederLogGroup
+    Properties:
+      FunctionName: !Sub delhi-scheme-saathi-seeder-${Stage}
+      # Build from an allowlisted tree produced by scripts/stage_aws_source.py.
+      CodeUri: .
+      Handler: scripts.aws_seed_handler.handler
+      Description: One-shot private PostgreSQL schema and catalogue initializer
+      Timeout: 300
+      MemorySize: 512
+      Environment:
+        Variables:
+          DATABASE_URL: ''
+          DATABASE_HOST: !GetAtt Database.Endpoint.Address
+          DATABASE_SECRET_ARN: !Ref DatabaseSecret
+          DATABASE_NAME: !Ref DatabaseName
+      VpcConfig:
+        SecurityGroupIds:
+          - !Ref LambdaSecurityGroup
+        SubnetIds:
+          - !Ref PrivateSubnetA
+          - !Ref PrivateSubnetB
+      Policies:
+        - Statement:
+            - Effect: Allow
+              Action:
+                - secretsmanager:GetSecretValue
+              Resource: !Ref DatabaseSecret
+
+  DatabaseSeederLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub /aws/lambda/delhi-scheme-saathi-seeder-${Stage}
+      RetentionInDays: 14
+
   # DynamoDB table for session storage
   SessionTable:
     Type: AWS::DynamoDB::Table
@@ -148,29 +404,48 @@ Resources:
     Properties:
       FunctionName: !Sub delhi-scheme-saathi-${Stage}
       CodeUri: .
-      Handler: src.lambda_handler.handler
+      Handler: src.dss.bootstrap.lambda_api.handler
       Description: Delhi Scheme Saathi API - Telegram webhook handler
       Environment:
         Variables:
-          DATABASE_URL: !Ref DatabaseUrl
+          DATABASE_URL: ''
+          DATABASE_HOST: !GetAtt Database.Endpoint.Address
+          DATABASE_SECRET_ARN: !Ref DatabaseSecret
+          DATABASE_NAME: !Ref DatabaseName
           XAI_API_KEY: !Ref XaiApiKey
+          XAI_MODEL: !Ref XaiModel
           TELEGRAM_BOT_TOKEN: !Ref TelegramBotToken
+          CHAT_API_KEY: !Ref ChatApiKey
+          TELEGRAM_WEBHOOK_SECRET: !Ref TelegramWebhookSecret
           JINA_API_KEY: !Ref JinaApiKey
           VOYAGE_API_KEY: !Ref VoyageApiKey
           SARVAM_API_KEY: !Ref SarvamApiKey
           USE_BEDROCK: !Ref UseBedrock
           BEDROCK_MODEL: !Ref BedrockModel
           SESSION_TABLE_NAME: !Ref SessionTable
+          SESSION_STORE_BACKEND: dynamodb
           AUDIO_BUCKET: !Ref AudioBucket
           AI_MEMORY_QUEUE_ENABLED: "true"
           AI_MEMORY_QUEUE_BACKEND: sqs
           AI_MEMORY_QUEUE_URL: !Ref WorkingMemoryRefreshQueue
           STAGE: !Ref Stage
+          DEPLOYMENT_REVISION: !Ref DeploymentRevision
+      VpcConfig:
+        SecurityGroupIds:
+          - !Ref LambdaSecurityGroup
+        SubnetIds:
+          - !Ref PrivateSubnetA
+          - !Ref PrivateSubnetB
       Policies:
         - DynamoDBCrudPolicy:
             TableName: !Ref SessionTable
         - S3CrudPolicy:
             BucketName: !Ref AudioBucket
+        - Statement:
+            - Effect: Allow
+              Action:
+                - secretsmanager:GetSecretValue
+              Resource: !Ref DatabaseSecret
         - Statement:
             - Effect: Allow
               Action:
@@ -239,17 +514,26 @@ Resources:
     Properties:
       FunctionName: !Sub delhi-scheme-saathi-memory-worker-${Stage}
       CodeUri: .
-      Handler: src.memory_worker_handler.handler
+      Handler: src.dss.bootstrap.memory_worker.handler
       Description: Delhi Scheme Saathi working-memory refresh worker
       Timeout: 60
       MemorySize: 512
       Environment:
         Variables:
           XAI_API_KEY: !Ref XaiApiKey
+          XAI_MODEL: !Ref XaiModel
           USE_BEDROCK: !Ref UseBedrock
           BEDROCK_MODEL: !Ref BedrockModel
           SESSION_TABLE_NAME: !Ref SessionTable
+          SESSION_STORE_BACKEND: dynamodb
           STAGE: !Ref Stage
+          DEPLOYMENT_REVISION: !Ref DeploymentRevision
+      VpcConfig:
+        SecurityGroupIds:
+          - !Ref LambdaSecurityGroup
+        SubnetIds:
+          - !Ref PrivateSubnetA
+          - !Ref PrivateSubnetB
       Policies:
         - DynamoDBCrudPolicy:
             TableName: !Ref SessionTable
@@ -277,54 +561,18 @@ Resources:
             FunctionResponseTypes:
               - ReportBatchItemFailures
 
-  # API Gateway account-level role for CloudWatch logging
-  ApiGatewayCloudWatchRole:
-    Type: AWS::IAM::Role
-    Properties:
-      AssumeRolePolicyDocument:
-        Version: '2012-10-17'
-        Statement:
-          - Effect: Allow
-            Principal:
-              Service: apigateway.amazonaws.com
-            Action: sts:AssumeRole
-      ManagedPolicyArns:
-        - arn:aws:iam::aws:policy/service-role/AmazonAPIGatewayPushToCloudWatchLogs
-      Tags:
-        - Key: Application
-          Value: delhi-scheme-saathi
-        - Key: Stage
-          Value: !Ref Stage
-
-  ApiGatewayAccount:
-    Type: AWS::ApiGateway::Account
-    Properties:
-      CloudWatchRoleArn: !GetAtt ApiGatewayCloudWatchRole.Arn
-
   # API Gateway
   ApiGateway:
     Type: AWS::Serverless::Api
-    DependsOn:
-      - ApiGatewayAccount
     Properties:
       StageName: !Ref Stage
       Description: Delhi Scheme Saathi API Gateway
       EndpointConfiguration:
         Type: REGIONAL
       TracingEnabled: true
-      AccessLogSetting:
-        DestinationArn: !GetAtt ApiGatewayLogGroup.Arn
-        Format: '{"requestId":"$context.requestId","ip":"$context.identity.sourceIp","requestTime":"$context.requestTime","httpMethod":"$context.httpMethod","path":"$context.path","status":"$context.status","responseLength":"$context.responseLength"}'
       Tags:
         Application: delhi-scheme-saathi
         Stage: !Ref Stage
-
-  # CloudWatch Log Group for API Gateway
-  ApiGatewayLogGroup:
-    Type: AWS::Logs::LogGroup
-    Properties:
-      LogGroupName: !Sub /aws/apigateway/delhi-scheme-saathi-${Stage}
-      RetentionInDays: 14
 
   # CloudWatch Log Group for Lambda
   LambdaLogGroup:
@@ -394,3 +642,15 @@ Outputs:
   WorkingMemoryWorkerArn:
     Description: Lambda ARN for the working-memory refresh worker
     Value: !GetAtt WorkingMemoryWorkerFunction.Arn
+
+  DatabaseEndpoint:
+    Description: Private PostgreSQL endpoint
+    Value: !GetAtt Database.Endpoint.Address
+
+  DatabaseSecretArn:
+    Description: Secrets Manager ARN for database credentials
+    Value: !Ref DatabaseSecret
+
+  DatabaseSeederFunctionName:
+    Description: One-shot private Lambda for schema and seed initialization
+    Value: !Ref DatabaseSeederFunction

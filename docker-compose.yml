@@ -25,6 +25,9 @@ services:
     environment:
       DATABASE_URL: postgresql://postgres:postgres@postgres:5432/delhi_scheme_saathi
       AUTO_SEED_DATA: "true"
+      SESSION_STORE_BACKEND: ${SESSION_STORE_BACKEND:-memory}
+      SESSION_TABLE_NAME: ${SESSION_TABLE_NAME:-dss-sessions}
+      AWS_REGION: ${AWS_REGION:-ap-south-1}
       XAI_API_KEY: ${XAI_API_KEY}
       XAI_BASE_URL: https://api.x.ai/v1
       XAI_MODEL: grok-4-1-fast-reasoning
@@ -38,7 +41,7 @@ services:
       postgres:
         condition: service_healthy
     volumes:
-      - ./src:/app/src:ro
+      - ./src/dss:/app/src/dss:ro
       - ./data:/app/data:ro
     restart: unless-stopped
 

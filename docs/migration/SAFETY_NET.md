@@ -19,10 +19,27 @@ files are not required to audit or run the controls below.
      deadline, and API/Telegram key separation.
    - Scenario-specific semantic assertions are code, not regeneratable JSON, so
      fixture regeneration cannot bless a broken route.
+   - HTTP companions replay the frozen journeys against real FastAPI route
+     registration and the same constructor-injected conversation graph. Text
+     turns use `POST /api/chat`; all fourteen complete journeys also use
+     `POST /webhook/telegram` with a fake notifier, including the language callback.
 3. **Exact fixtures**
    - Every `ChatResponse` field and every persisted `Session` field is recorded.
    - Fixture key sets are exact; removed or unexpected keys fail.
-   - All three clocks used by session creation, mutation, and storage are frozen.
+    - Session creation, mutation, and storage clocks are frozen through injection.
+     - Golden scenarios stub both raw retrieval and their synthetic evaluated facts. Separate SQL, operation-order, and independent evaluator-equivalence tests cover the real matching boundary.
+   - HTTP chat responses are compared with the exact existing five-field JSON
+     contract. The actual dispatched `ChatResponse` and persisted session are
+     also compared in full, including language and keyboards omitted by chat JSON.
+   - Expected identity changes are in-memory only: chat sessions use `api:`
+     identities and webhook sessions use bare synthetic Telegram identities.
+     Chat replays also prove an existing bare session remains unchanged with
+     authentication unset. Frozen fixture files are never rewritten.
+   - `/api/chat` does not support empty callback turns: its HTTP companion pins
+     the existing 400 response and unchanged session; the complete callback is
+     exercised through the real webhook adapter, not skipped or emulated as text.
+   - Companion self-checks must reject wire-response, namespace, stored-session,
+     and non-JSON keyboard corruption; a 200 response alone is insufficient.
 4. **Controlled regeneration**
    - Regeneration is refused when `CI` is true.
    - Local regeneration requires both `--golden-regenerate` and
@@ -38,8 +55,9 @@ files are not required to audit or run the controls below.
 6. **Type-regression gate**
    - CI runs mypy on the PR base and current revision with the same toolchain.
    - It fails closed on invocation or output-parse errors.
-   - It compares a multiset of `(path, error code, message)` fingerprints and
-     rejects additions; total-count compensation cannot hide a regression.
+    - It compares a multiset of `(path, error code, message)` fingerprints and
+      rejects additions; total-count compensation cannot hide a regression.
+    - `scripts/mypy_delta_path_map.json` remaps reviewed baseline paths only. Its entries land with implementation relocations; the comparator validates object/string shape but does not enforce stale-entry removal.
 7. **Dependency security**
    - CI runs `pip-audit --strict` against `requirements.lock`.
 8. **Repository invariants**

@@ -37,6 +37,8 @@ env/
 .env
 .env.local
 .env.*.local
+.env.aws-deploy
+aws-credentials.env
 
 # Testing
 .pytest_cache/
@@ -79,7 +81,7 @@ audio_temp/
 
 # Local benchmarking / review artifacts
 benchmark_results/
-diagrams/
+/diagrams/
 scripts/benchmark.py
 scripts/benchmark_text_live.py
 scripts/benchmark_voice.py

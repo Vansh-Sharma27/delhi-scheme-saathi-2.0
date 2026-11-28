@@ -6,6 +6,11 @@ __pycache__/
 .mypy_cache/
 .ruff_cache/
 .env
+.env.*
+**/.env
+**/.env.*
+**/aws-credentials.env
+**/rotate-secret.py
 docs/
 tests/
 design.md
