@@ -5,6 +5,7 @@ All configuration is immutable (frozen) after initialization.
 """
 
 from functools import lru_cache
+from typing import Literal
 
 from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -68,6 +69,10 @@ class Settings(BaseSettings):
     # AWS (Phase 6)
     aws_region: str = Field(default="ap-south-1", description="AWS region")
     session_table_name: str = Field(default="dss-sessions", description="DynamoDB table")
+    session_store_backend: Literal["auto", "memory", "dynamodb"] = Field(
+        default="auto",
+        description="Session backend; auto preserves legacy environment selection",
+    )
     audio_bucket: str = Field(default="dss-audio", description="S3 bucket for audio")
     # AWS Bedrock (primary LLM)
     bedrock_model: str = Field(

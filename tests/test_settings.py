@@ -70,6 +70,7 @@ def test_settings_defaults_validation_and_freezing(isolated_settings: None) -> N
     assert value.is_production is True
     assert value.cors_origins == ["http://localhost:3000"]
     assert value.session_table_name == "dss-sessions"
+    assert value.session_store_backend == "auto"
     assert value.use_bedrock is False
     assert value.chat_api_key == ""
     with pytest.raises(ValidationError, match="frozen_instance"):
@@ -96,7 +97,7 @@ def test_settings_dotenv_and_environment_precedence(
 
 @pytest.mark.parametrize("name", ["Settings", "get_settings"])
 def test_settings_definition_matches_pre_migration_source(name: str) -> None:
-    """Pin every field/default/description/property and the cache without a live facade."""
+    """Pin original settings; explicit backend selection is the Phase 6 addition."""
     original = subprocess.check_output(
         ["git", "show", "d8148ee:src/config.py"],
         cwd=Path(__file__).resolve().parents[1],
@@ -104,9 +105,16 @@ def test_settings_definition_matches_pre_migration_source(name: str) -> None:
     current = Path(settings.__file__).read_text(encoding="utf-8")
 
     def definition(source: str) -> str:
-        return ast.dump(next(
+        node = next(
             node for node in ast.parse(source).body
             if isinstance(node, ast.ClassDef | ast.FunctionDef) and node.name == name
-        ))
+        )
+        if name == "Settings" and source == current:
+            added = [field for field in node.body if isinstance(field, ast.AnnAssign)
+                     and isinstance(field.target, ast.Name)
+                     and field.target.id == "session_store_backend"]
+            assert len(added) == 1
+            node.body.remove(added[0])
+        return ast.dump(node)
 
     assert definition(current) == definition(original)

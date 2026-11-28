@@ -53,9 +53,8 @@ inside the running application, so this script sees an empty store and every
 lookup would report 'not found'.
 
 Point it at a real store instead:
-  - AWS:   set SESSION_TABLE_NAME (and AWS credentials/AWS_REGION) so the
-           DynamoDB store is selected, as bootstrap.sessions.build_session_store
-           decides it.
+  - AWS:   set SESSION_STORE_BACKEND=dynamodb, SESSION_TABLE_NAME, and
+           AWS credentials/AWS_REGION to match the running application.
   - Local: sessions are not reachable from a separate process at all. Reproduce
            by driving POST /api/chat directly, or run against the deployed
            table.

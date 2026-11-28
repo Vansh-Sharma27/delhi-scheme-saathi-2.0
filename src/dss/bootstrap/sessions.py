@@ -1,4 +1,4 @@
-"""Script-callable session-store construction using the existing backend predicate."""
+"""Script-callable session-store construction with explicit backend selection."""
 
 import logging
 
@@ -12,7 +12,9 @@ logger = logging.getLogger(__name__)
 
 def build_session_store(settings: Settings, *, clock: Clock | None = None) -> SessionStore:
     """Select the API/script store without importing or starting a web application."""
-    if settings.session_table_name and (
+    if settings.session_store_backend == "dynamodb":
+        return build_worker_session_store(settings, clock=clock)
+    if settings.session_store_backend == "auto" and settings.session_table_name and (
         settings.use_bedrock or settings.session_table_name != "dss-sessions"
     ):
         try:
@@ -30,6 +32,8 @@ def build_session_store(settings: Settings, *, clock: Clock | None = None) -> Se
 
 def build_worker_session_store(settings: Settings, *, clock: Clock | None = None) -> SessionStore:
     """The SQS worker requires a shared table and never falls back to process memory."""
+    if settings.session_store_backend == "memory":
+        raise RuntimeError("Memory worker Lambda requires a DynamoDB session store")
     if not settings.session_table_name:
         raise RuntimeError("SESSION_TABLE_NAME is required for memory worker Lambda")
     return DynamoDBSessionStore(
