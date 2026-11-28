@@ -536,11 +536,11 @@ Provide a 2-3 sentence summary in English:
             output_message = response.get("output", {}).get("message", {})
             content_blocks = output_message.get("content", [])
 
-            if content_blocks:
-                return content_blocks[0].get("text", "")
-
-            return current_summary or ""
+            summary = " ".join(block.get("text", "") for block in content_blocks).strip()
+            if not summary:
+                raise ValueError("Bedrock returned an empty summary")
+            return summary
 
         except Exception as e:
             logger.error("Bedrock summarization failed: %s", e)
-            return current_summary or ""
+            raise

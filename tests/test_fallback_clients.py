@@ -4,6 +4,7 @@ import json
 from unittest.mock import AsyncMock
 
 import pytest
+from botocore.exceptions import ClientError
 
 from src.dss.application.matching.scheme_matcher import SchemeMatcher
 from src.dss.application.ports.scheme_repository import SchemeRepository
@@ -108,6 +109,32 @@ async def test_llm_generate_response_safe_fallback_when_all_providers_fail() -> 
     )
 
     assert "तकनीकी समस्या" in result
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("bedrock_returns_empty", [False, True])
+async def test_worker_uses_grok_when_bedrock_cannot_summarize(
+    monkeypatch: pytest.MonkeyPatch, bedrock_returns_empty: bool,
+) -> None:
+    settings = Settings(_env_file=None, use_bedrock=True, xai_api_key="xai-test")
+    primary = bedrock_client.BedrockLLMClient(settings)
+    call = AsyncMock(return_value={"output": {"message": {"content": [{"text": " "}]}}})
+    if not bedrock_returns_empty:
+        call.side_effect = ClientError({"Error": {"Code": "ValidationException"}}, "Converse")
+    monkeypatch.setattr(primary, "_run", call)
+    secondary = AsyncMock(spec=grok_client.GrokLLMClient)
+    secondary.summarize_conversation.return_value = "The user needs housing assistance."
+    client = llm_client.FallbackLLMClient(settings, bedrock=lambda: primary, grok=lambda: secondary)
+
+    result = await client.summarize_conversation_with_meta(
+        [{"role": "user", "content": "I need housing assistance."}],
+        current_summary="Existing summary.",
+    )
+
+    assert result.provider == "grok"
+    assert result.fallback_used is True
+    assert result.output == "The user needs housing assistance."
+    secondary.summarize_conversation.assert_awaited_once()
 
 
 @pytest.mark.asyncio
