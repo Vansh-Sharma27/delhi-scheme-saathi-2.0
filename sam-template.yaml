@@ -3,7 +3,8 @@ Transform: AWS::Serverless-2016-10-31
 Description: >
   Delhi Scheme Saathi - Telegram chatbot for government welfare scheme discovery
 
-  Temporary college-demo stack with private RDS, VPC Lambda and NAT.
+  Private AWS hosting with RDS, VPC Lambda and NAT, currently configured
+  for disposable demo/trial use rather than persistent-data operation.
   RDS has no backups and is deleted on stack deletion or replacement.
 
 Parameters:

@@ -1,6 +1,21 @@
-# Temporary AWS demonstration
+# AWS hosting and the current temporary configuration
 
-`sam-template.yaml` is a **disposable college-demo stack**, not a production deployment. The maintainer requested the private Option A trial fixes in PR #8. This deliberately replaces the previous template's externally supplied `DatabaseUrl` parameter; existing deployment commands need the parameters below. Local/container `DATABASE_URL` connections still work.
+**AWS is the project's intended hosting platform.** RDS/VPC/Lambda/DynamoDB/SQS are not a throwaway architecture introduced only for the faculty demo. However, `sam-template.yaml` currently uses **disposable demo/trial settings**, not persistent-data or production protections. The maintainer explicitly included the private Option A deployment fixes in PR #8. This replaces the previous template's externally supplied `DatabaseUrl` parameter; existing deployment commands need the parameters below. Local/container `DATABASE_URL` connections still work.
+
+## Before and after
+
+| Concern | Previous external-database pattern | Current AWS configuration |
+| --- | --- | --- |
+| Scheme database | Existing PostgreSQL, such as the Docker container on the project's VM; SAM receives its URL | Stack-owned private RDS PostgreSQL 16 with pgvector |
+| Database management | VM/container storage, patches, backups, and connectivity managed separately | RDS manages the database service; this trial deliberately disables backups/protection |
+| Lambda connectivity | No VPC connection provisioned by the old template; supplied database must already be reachable | Lambda connects to RDS inside private subnets; NAT supplies outbound internet access |
+| Session and job roles | DynamoDB sessions/working memory and SQS jobs | Unchanged: neither replaces the PostgreSQL scheme database |
+| Bot capabilities | Conversation, recommendations, guidance, voice, and memory | Same capabilities; hosting alone does not improve factual correctness |
+| Idle cost | Existing VM/database cost plus bot resources | Explicit RDS, NAT, storage and public-IP charges; private networking is not cheaper by itself |
+| Normal updates | Existing external database remains independently managed | Lambda-only updates can retain RDS; database replacement or stack deletion erases trial data |
+| Direct administration | Depends on VM/container access and network configuration | No public RDS endpoint; use an approved private access path for administration |
+
+The old VM's exact historical network exposure was not re-verified. No controlled before/after benchmark establishes a latency improvement. Private RDS does **not** make API Gateway private. A future long-lived AWS deployment should keep this architecture while deliberately adding backups, retention/deletion safeguards, migration/restore procedures, and availability/cost controls appropriate to its workload.
 
 ## Storage and cost
 
@@ -43,4 +58,4 @@ Use the repository's genuine scheme data with invented applicant profiles/messag
 
 Before teardown, disable only the webhook belonging to this demo, drain/check the queues, and deliberately export any non-sensitive database-only work you need. Delete only the identified project stack and its owned storage/artifacts; verify RDS, NAT/EIP, functions, queues, tables, secrets, and buckets are gone so idle charges stop. Do not use the legacy `scripts/rapid_redeploy.sh` for this template: it embeds the old deployment contract and deletes a session. The interactive local operator tool is separate and is not part of this repository.
 
-Preparing or validating this template does not deploy it. The Phase 6 verification record distinguishes the prior live trial, current disposable PostgreSQL/Moto tests, and any later demo deployment.
+Preparing or validating this template does not deploy it. [PR #8](https://github.com/Vansh-Sharma27/delhi-scheme-saathi-2.0/pull/8) distinguishes the prior live trial, current disposable PostgreSQL/Moto tests, and any later demo deployment.
