@@ -41,7 +41,7 @@ from tests.golden.harness import (
 )
 
 
-async def run_scenario(scenario_id, user_id, turns, *, session_store=None):
+async def run_scenario(scenario_id, user_id, turns, *, session_store=None, handler_factory=None):
     clock = _FixedClock()
     store = session_store if session_store is not None else InMemorySessionStore(clock)
     result = ScenarioResult(scenario_id=scenario_id)
@@ -78,6 +78,9 @@ async def run_scenario(scenario_id, user_id, turns, *, session_store=None):
         views=views, match_schemes=matcher.match_schemes,
         get_analysis_prompt=get_analysis_system_prompt, enqueue=AsyncMock(return_value=False),
     )
+    handle_message = service.handle_message
+    if handler_factory is not None:
+        handle_message = await handler_factory(handle_message, schemes)
     for turn_spec in turns:
         start = len(events)
         cancelled = False
@@ -103,7 +106,7 @@ async def run_scenario(scenario_id, user_id, turns, *, session_store=None):
         embeddings.get_embedding.return_value = [0.0] * EMBEDDING_DIM
         schemes.get_scheme_by_id.return_value = turn_spec.scheme_for_details
         response_ai.generate_response.return_value = turn_spec.llm_generate or ""
-        response = await service.handle_message(ChatRequest(
+        response = await handle_message(ChatRequest(
             user_id=user_id, message=turn_spec.message, message_type=turn_spec.message_type,
             callback_data=turn_spec.callback_data,
         ))
