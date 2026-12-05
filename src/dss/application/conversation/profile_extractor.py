@@ -27,6 +27,9 @@ _INCOME_UNIT = (
 _INCOME_ATTEMPT_PATTERN = re.compile(
     rf"\d.*(?:{_INCOME_UNIT})|(?:{_INCOME_UNIT}).*\d|₹|\brs\.?\b|\brupees?\b"
 )
+_GROUPED_INTEGER = r"(?:\d{1,2}(?:,\d{2})+,\d{3}|\d{1,3}(?:,\d{3})+|\d+)"
+_INCOME_NUMBER = rf"(?<![\d,.\-])({_GROUPED_INTEGER}(?:\.\d+)?)(?![\d,.])"
+_MONTHLY_PERIOD = r"(?:\s*(?:per\s*month|monthly|mahina|महीना))?"
 
 
 def get_required_matching_fields(
@@ -69,6 +72,7 @@ def _has_income_context(text_lower: str, current_field: str | None) -> bool:
         r"\bannually\b",
         r"\bmahina\b",
         r"महीना",
+        r"(?:^|\s)आय(?=$|\s|[:=₹\d])",
     )
     return any(re.search(pattern, text_lower) for pattern in income_cues)
 
@@ -111,16 +115,17 @@ def extract_by_patterns(
                 break
 
     # Income extraction (annual)
+    # shortcut: legacy scalar lacks subject/basis; replace when scoped applicant facts are introduced.
     if _has_income_context(text_lower, current_field):
         income_patterns = [
-            r"(\d+(?:\.\d+)?)\s*(lakh|lac|लाख)\s*(per\s*year|yearly|annual|सालाना)?",
-            r"(\d+(?:\.\d+)?)\s*(k|thousand|हजार)\s*(?:inr|rs\.?|rupees?)?",
-            r"income\s*[:=-]?\s*(\d+(?:,\d{3})*)",
-            r"(?:₹|rs\.?|rupees?|inr)\s*(\d+(?:,\d{3})*)",
-            r"(\d+(?:,\d{3})*)\s*(per\s*month|monthly|mahina|महीना)",
+            rf"{_INCOME_NUMBER}\s*(lakh|lac|लाख)\s*(per\s*year|yearly|annual|सालाना)?",
+            rf"{_INCOME_NUMBER}\s*(k|thousand|हजार)\s*(?:inr|rs\.?|rupees?)?",
+            rf"(?:income|आय)\s*(?:[:=-]|is\b|है)?\s*{_INCOME_NUMBER}",
+            rf"(?:₹|rs\.?|rupees?|inr)\s*{_INCOME_NUMBER}",
+            rf"{_INCOME_NUMBER}\s*(per\s*month|monthly|mahina|महीना)",
         ]
         for pattern in income_patterns:
-            match = re.search(pattern, text_lower)
+            match = re.search(pattern + _MONTHLY_PERIOD, text_lower)
             if match:
                 amount = match.group(1).replace(",", "")
                 try:
@@ -141,10 +146,10 @@ def extract_by_patterns(
                         income *= 12
                     extracted["annual_income"] = int(income)
                     break
-                except ValueError:
+                except (ValueError, OverflowError):
                     pass
 
-    bare_number = re.fullmatch(r"\s*(\d[\d,]*)\s*", text)
+    bare_number = re.fullmatch(rf"\s*({_GROUPED_INTEGER})\s*", text)
     if bare_number:
         value = int(bare_number.group(1).replace(",", ""))
         if "age" not in extracted and 18 <= value <= 120:
